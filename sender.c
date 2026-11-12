@@ -347,6 +347,10 @@ int main(int argc, char **argv) {
     const char *host = argv[1], *port = argv[2], *path = argv[3];
     const char *remote_name = argv[4][0] ? argv[4] : base_name(path);
     uint64_t parsed_rsize = 1024, parsed_m = 1000;
+    /* for testing pruposes, in the scenario that the file is added in correctly for the ports are added incorrectly in the command, this is for parsing errors*/
+    fprintf(stderr, "DEBUG: argc = %d\n", argc);
+    fprintf(stderr, "DEBUG: argv[5] = <%s>\n", argc > 5 ? argv[5] : "MISSING");
+    fprintf(stderr, "DEBUG: argv[6] = <%s>\n", argc > 6 ? argv[6] : "MISSING");
     if ((argc >= 6 && parse_uint_arg(argv[5], MIN_RECORD_SIZE, MAX_RECORD_SIZE,
                                      &parsed_rsize) < 0) ||
         (argc >= 7 && parse_uint_arg(argv[6], MIN_BLAST_M, MAX_BLAST_M,

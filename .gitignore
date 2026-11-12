@@ -1,0 +1,6 @@
+sender
+receiver
+garbler
+*.o
+received/
+*.bin

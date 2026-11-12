@@ -1,10 +1,9 @@
 # BLAST: reliable file transfer over UDP (Linux C)
+`THIS IS TO BE DELETED LATER: under development is still the readme I plan to add more stuff to it for detail, additionally I plan to change the FSM_DESIGN file significantly and write down things that are important for the report`
 
 This project is a teaching implementation of the three-phase BLAST protocol in the CSc412 file-transfer handout. It is intended to run between **two separate Linux machines** and to support controlled packet-loss experiments through a separate UDP garbler.
 
 The implementation is deliberately explicit: the packet format, record numbering, sender/receiver state transitions, timeout behavior, and missing-record bitmap are all visible in the source. It borrows engineering ideas associated with high-throughput UDP transfer systems—explicit-offset file I/O, bitmap gap tracking, bounded queues, and selective retransmission—but it implements the course handout's record/blast protocol rather than a different byte-offset protocol.
-
-> This is a course prototype, not a production file-transfer service. Use it on a trusted LAN or VPN, not exposed to the public Internet.
 
 ---
 

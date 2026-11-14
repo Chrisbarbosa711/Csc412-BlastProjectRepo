@@ -398,10 +398,8 @@ The sender reports:
 
 The two goodput measures are:
 
-\[
-G_{data} = \frac{8F}{T_{data}}, \qquad
-G_{e2e} = \frac{8F}{T_{e2e}},
-\]
+
+$$G_{data} = \frac{8F}{T_{data}}, \qquad G_{e2e} = \frac{8F}{T_{e2e}}$$
 
 where `F` is the original file size in bytes. The result is reported in decimal Mbit/s (1 Mbit/s = 1,000,000 bit/s).
 

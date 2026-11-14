@@ -247,7 +247,19 @@ The arguments are: local listen port, receiver IP, receiver port, loss percentag
 ```
 
 The arguments are: next-hop host, next-hop UDP port, input file, output filename at receiver, record size, and blast size `M`.
-
+If no contents exist in input.bin then we can add data to this file in one of the following ways:
+1. write a simple message as the file
+```bash
+printf 'this is a test file for BLAST protocol\n' > input.bin
+```
+2. copy a pre-existing file into this location
+```bash
+cp ~/Downloads/my_document.pdf ./input.bin
+```
+3. create an arbitrary sized file with random text
+```bash
+dd if=/dev/urandom of=input.bin bs=1M count=10
+```
 The sender prints a `RESULT` line. The receiver prints its accepted transfer and final write counters. Stop the garbler with Ctrl-C to print its directional loss statistics.
 
 For a no-loss baseline, bypass the garbler and send directly to the receiver:
@@ -255,9 +267,11 @@ For a no-loss baseline, bypass the garbler and send directly to the receiver:
 ```bash
 ./sender 127.0.0.1 9002 ./input.bin received-direct.bin 1024 1000
 ```
-
+after transfer we can check that the file was actually sent with the following command
+```bash
+cmp ./input.bin ./received/received_document.pdf && echo "Files match!"
+```
 ---
-
 ## 6. Run between two separate Linux machines
 
 The recommended arrangement is:

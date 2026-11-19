@@ -1,40 +1,44 @@
 # BLAST finite-state-machine design
+---
+The purpose of this document is to describe the state machines implemented for the structural development of `sender.c` and `receiver.c`. The states are protocol states; any variable counters/flags are internal state objects, not separate states.
 
-This document describes the state machines implemented by `sender.c` and `receiver.c`. The states are protocol states; counters such as the current retry number and variables such as `blast_start` are state data, not separate states.
-
-A transition is written as:
+As given in the FSM_net_ptl.pdf document we discussed in class, we describe a transition from one state to another by:
 
 ```text
 + event / - action(s) -> next state
 ```
 
-The `+` denotes an event that the protocol entity observes. The `-` denotes an action that it performs. A timeout is an event generated when a timer expires while the entity is waiting for a response.
+The `+` denotes an event that the protocol entity observes. The `-` denotes an action that it performs as a result and/or in tandom with the occurrance of the event.
+In the rest of the document, we describe the FSM design for each phase (sender and receiver) by showing the FSM table representation, the diagrams themselves can be found in the report for the project
 
+---
 ## 1. Sender Phase 1 — connection setup
 
 States:
 
-- `S1_INIT`
-- `S1_WAIT_FILE_HDR_ACK`
-- `S1_ESTABLISHED`
-- `S1_ABORT`
+- `INIT`
+- `WAIT_FOR_ACK`
+- `ESTABLISHED_CONN`
+- `ABORT/NEGOTIATE`
 
-| Current state | Event | Action | Next state |
+| Current state | Event(s) | Action(s) | Next state |
 |---|---|---|---|
-| `S1_INIT` | `START` | Construct and send `FILE_HDR`; start timeout | `S1_WAIT_FILE_HDR_ACK` |
-| `S1_WAIT_FILE_HDR_ACK` | matching successful `FILE_HDR_ACK` | Validate accepted record size and `M`; stop timer | `S1_ESTABLISHED` |
-| `S1_WAIT_FILE_HDR_ACK` | `FILE_HDR_ACK` with rejection status | Report receiver rejection | `S1_ABORT` |
-| `S1_WAIT_FILE_HDR_ACK` | timeout and retries remain | Resend the identical `FILE_HDR`; restart timer | `S1_WAIT_FILE_HDR_ACK` |
-| `S1_WAIT_FILE_HDR_ACK` | timeout and retries exhausted | Report setup failure | `S1_ABORT` |
+| `INIT` | `START` | Construct and send `FILE_HDR`; start timer | `WAIT_FOR_ACK` |
+| `WAIT_FOR_ACK` | Received `FILE_HDR_ACK` | Validate `FILE_HDR_ACK` ; stop timer | `ESTABLISHED_CONN` |
+| `WAIT_FOR_ACK` | Received `FILE_HDR_ACK` | receiver rejected `FILE_HDR` | `ABORT/NEGOTIATE` |
+| `WAIT_FOR_ACK` | TIMEOUT | FAILURE | `ABORT/NEGOTIATE` |
+| `WAIT_FOR_ACK` | TIMEOUT (within retry limit) | send `FILE_HDR`; start timer | `WAIT_FOR_ACK` |
+| `ABORT/NEGOTIATE` | construct `FILE_HDR` (modified from receivers message) | send `FILE_HDR`; start timer | `WAIT_FOR_ACK` |
 
-The receiver may have accepted a header even if the ACK was lost. Therefore, a retry must be byte-for-byte equivalent at the semantic level and must not cause the receiver to truncate the output file or clear its bitmap a second time.
+**NOTE**: The receiver may have accepted a header even if the ACK was lost. Therefore, a retry must be byte-for-byte equivalent at the semantic level and must not cause the receiver to truncate the output file or clear its bitmap a second time (this will be used in the implementation for consistent messaging).
 
 ## 2. Receiver Phase 1 — setup and header acknowledgement
 
 States:
 
-- `R1_LISTEN`
-- `R2_ACTIVE`
+- `LISTEN`
+- `ACTIVE`
+- `REJECT`
 
 | Current state | Event | Action | Next state |
 |---|---|---|---|
@@ -49,32 +53,37 @@ The implementation supports one active transfer per receiver process. Restart th
 
 States:
 
-- `S2_PREPARE_BLAST`
-- `S2_SEND_INITIAL_DATA`
-- `S2_WAIT_REC_MISS`
-- `S2_SEND_REPAIRS`
-- `S2_BLAST_COMPLETE`
-- `S2_ABORT`
+- `PREP_BLAST`
+- `SEND_REC_DATA`
+- `WAIT_REC_MISS`
+- `SEND_REPAIRS`
+- `CURR_BLAST_COMPLETE`
+- `ABORT`
+- `END_TRANS`
 
-State data:
+Internal State Objects:
 
-- `blast_start`, `blast_end`: inclusive record-number interval for the current blast;
-- `retry_count`: number of timed-out `IS_BLAST_OVER` queries;
-- `missing[]`: the inclusive intervals received in `REC_MISS`.
+- `blast_st`, `blast_end`: inclusive record-number interval for the current blast;
+- `rec_count`: difference between (# of records in BLAST) - (# of records recieved thus far);
+- `BLAST_count`: comparison between current BLAST id and BLAST id of last BLAST;
+- `REC_MISS_flag`: has value 0 when REC_MISS is nonempty, else is 1.
+- `BLAST_done`: has value 0 when we have more records to send in current BLAST, else value is 1;
 
 | Current state | Event | Action | Next state |
 |---|---|---|---|
-| `S2_PREPARE_BLAST` | records remain | Choose the next interval containing at most `M` records | `S2_SEND_INITIAL_DATA` |
-| `S2_SEND_INITIAL_DATA` | all records in the interval have been sent | Send `IS_BLAST_OVER(blast_start,blast_end)`; start timer | `S2_WAIT_REC_MISS` |
-| `S2_WAIT_REC_MISS` | valid nonempty `REC_MISS` | Save missing intervals; stop timer | `S2_SEND_REPAIRS` |
-| `S2_WAIT_REC_MISS` | valid empty `REC_MISS` | Stop timer; mark this blast complete | `S2_BLAST_COMPLETE` |
-| `S2_WAIT_REC_MISS` | timeout and retries remain | Resend the same `IS_BLAST_OVER`; restart timer | `S2_WAIT_REC_MISS` |
-| `S2_WAIT_REC_MISS` | timeout and retries exhausted | Report transfer failure | `S2_ABORT` |
-| `S2_SEND_REPAIRS` | all requested intervals retransmitted | Send `IS_BLAST_OVER` again; start timer | `S2_WAIT_REC_MISS` |
-| `S2_BLAST_COMPLETE` | records remain | Advance to the next blast | `S2_PREPARE_BLAST` |
-| `S2_BLAST_COMPLETE` | no records remain | Begin Phase 3 | `S3_SEND_DISCONNECT` |
+| `PREP_BLAST` | START | Get_BLAST_data | `PREP_BLAST` |
+| `PREP_BLAST` | rec_count != 0 | Choose the next interval containing at most `M` records | `SEND_REC_DATA` |
+| `SEND_REC_DATA` | rec_count != 0 | Send_data; Choose the next interval containing at most `M` records | `SEND_REC_DATA` |
+| `SEND_REC_DATA` | rec_count = 0 | Send `IS_BLAST_OVER(blast_st,blast_end)`; start timer | `SEND_REC_DATA` |
+| `WAIT_REC_MISS` | TIMEOUT (within retry limit) | Send `IS_BLAST_OVER(blast_st,blast_end)`; start timer | `WAIT_REC_MISS` |
+| `WAIT_REC_MISS` | Receive `REC_MISS` | REC_MISS_flag = 0; Save missing data; Stop timer | `SEND_REPAIRS` |
+| `WAIT_REC_MISS` | Receive `REC_MISS` | REC_MISS_flag = 1; BLAST_done = 1; Stop timer | `CURR_BLAST_COMPLETE` |
+| `WAIT_REC_MISS` | TIMEOUT | FAILURE | `ABORT` |
+| `SEND_REPAIRS` | Repairs done | Send `IS_BLAST_OVER(blast_st,blast_end)`; Start timer | `WAIT_REC_MISS` |
+| `CURR_BLAST_COMPLETE` | BLAST_count != 0 | Get_BLAST_data | `PREP_BLAST` |
+| `CURR_BLAST_COMPLETE` | BLAST_count = 0 | Prepare disconnect message | `END_TRANS` |
 
-The sender never advances to a new blast merely because it finished sending the initial DATA packets. It advances only after an empty `REC_MISS` for the exact current blast interval.
+The sender never advances to a new blast merely because it finished sending the initial DATA packets. It advances only after an empty `REC_MISS` is received, the BLAST_done flag is 1, and BLAST_count is not 0.
 
 ## 4. Receiver Phase 2 — receiving records and reporting gaps
 
@@ -90,46 +99,24 @@ State: `R2_ACTIVE`.
 
 The writer thread may still be processing records when the UDP thread receives `IS_BLAST_OVER`. The receiver therefore drains the queue before it scans the bitmap. This ensures that the response reflects completed disk writes, not merely datagrams copied into memory.
 
-## 5. Sender Phase 3 — disconnect
+## 5. Phase 3 — disconnect (for sender and receiver)
 
 States:
 
-- `S3_SEND_DISCONNECT`
-- `S3_WAIT_DISCONNECT_ACK`
-- `S3_CLOSED`
-- `S3_UNCONFIRMED`
+- `LINGER`
+- `CONN_CLOSED`
 
 | Current state | Event | Action | Next state |
 |---|---|---|---|
-| `S3_SEND_DISCONNECT` | `START` | Send `DISCONNECT`; start timer | `S3_WAIT_DISCONNECT_ACK` |
-| `S3_WAIT_DISCONNECT_ACK` | matching `DISCONNECT_ACK` | Stop timer; close sender resources | `S3_CLOSED` |
-| `S3_WAIT_DISCONNECT_ACK` | timeout and retries remain | Resend `DISCONNECT`; restart timer | `S3_WAIT_DISCONNECT_ACK` |
-| `S3_WAIT_DISCONNECT_ACK` | timeout and retries exhausted | Report that file data was acknowledged but disconnect was not confirmed | `S3_UNCONFIRMED` |
+| `LINGER` | Disconnect-sender | Send `DISCONNECT`; start linger timer | `LINGER` |
+| `LINGER` | Disconnect-receiver | Send `DISCONNECT_ACK` | `LINGER` |
+| `LINGER` | | Send `IS_BLAST_OVER(blast_st,blast_end)` (retransmission); ignore | `LINGER` |
+| `LINGER` | | Send REC_MISS (retransmission); ignore | `LINGER` |
+| `LINGER` | Linger TIMEOUT | close receiver output file | `CONN_CLOSED` |
 
-`DISCONNECT_ACK` is a small implementation addition that makes the final exchange observable and retryable. The handout requires the sender to disconnect and the receiver to linger; it does not prescribe a particular name or layout for this final acknowledgement.
+`DISCONNECT_ACK` is a small implementation addition that makes the final exchange observable and retryable, we thought this would allow for more consistent communication sessions.
 
-## 6. Receiver Phase 3 — linger
+## 7. Core happens before relations
 
-States:
-
-- `R3_LINGER`
-- `R3_CLOSED`
-
-| Current state | Event | Action | Next state |
-|---|---|---|---|
-| `R3_LINGER` | duplicate `DISCONNECT` from active peer | Resend `DISCONNECT_ACK` | `R3_LINGER` |
-| `R3_LINGER` | duplicate valid `IS_BLAST_OVER(a,b)` | Recompute and resend `REC_MISS` (empty if all records are present) | `R3_LINGER` |
-| `R3_LINGER` | linger timer expires | Close output file; free bitmap and queues; close socket | `R3_CLOSED` |
-
-## 7. Core correctness invariants
-
-1. **Blast completion:** the sender advances beyond `[a,b]` only after receiving an empty `REC_MISS` for `[a,b]`.
-2. **Successful-write bitmap:** a receiver bit is set only after the complete record has been successfully written to disk.
-3. **Write-before-query:** the receiver drains its pending writer queue before constructing a `REC_MISS` response.
-4. **Idempotent setup:** a duplicate matching `FILE_HDR` repeats the ACK without resetting receiver state.
-5. **Idempotent query:** a duplicate `IS_BLAST_OVER` recomputes the current missing list; it does not mutate the file.
-6. **Idempotent close:** a duplicate `DISCONNECT` during linger repeats the ACK.
-7. **Transfer isolation:** every packet must carry the active transfer ID and come from the peer endpoint associated with the accepted header.
-8. **Inclusive intervals:** all record intervals are 1-based and inclusive at both endpoints.
-9. **Bitmap authority:** file length is not treated as evidence that every record was received.
-10. **Bounded buffering:** producer/consumer queues have fixed capacities, so memory use does not scale with file size.
+**Blast completion:** the sender advances beyond `[BLAST_st,BLAST_end]` only after receiving an empty `REC_MISS` for `[BLAST_st,BLAST_end]`.
+$BLAST_0 to BLAST_{i-1}$ is transmitted -> $BLAST_i$ is transmitted

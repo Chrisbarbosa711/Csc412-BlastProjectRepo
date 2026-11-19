@@ -116,7 +116,7 @@ States:
 
 `DISCONNECT_ACK` is a small implementation addition that makes the final exchange observable and retryable, we thought this would allow for more consistent communication sessions.
 
-## 7. Core happens before relations
+## 7. Core Happens-Before relation
 
 **Blast completion:** the sender advances beyond `[BLAST_st,BLAST_end]` only after receiving an empty `REC_MISS` for `[BLAST_st,BLAST_end]`.
 $BLAST_0 to BLAST_{i-1}$ is transmitted -> $BLAST_i$ is transmitted

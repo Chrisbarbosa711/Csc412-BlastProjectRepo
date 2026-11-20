@@ -1,17 +1,13 @@
 /*
  * BLAST sender.
  *
- * High-level algorithm:
- *   Phase 1: send FILE_HDR until a matching FILE_HDR_ACK arrives.
- *   Phase 2: for each [blast_start, blast_end], send the records, send
- *            IS_BLAST_OVER, and selectively retransmit every interval in
+ * High-level algorithm overview:
+ *   Phase 1: send FILE_HDR until a matching FILE_HDR_ACK arrives
+ *            note for single machine testing, this step is essentially redundant
+ *   Phase 2: for each [blast_st, blast_end], send the records, then send
+ *            IS_BLAST_OVER, then selectively retransmit every interval in
  *            REC_MISS until that list is empty.
  *   Phase 3: send DISCONNECT until DISCONNECT_ACK arrives.
- *
- * The sender deliberately uses UDP, not TCP. Reliability is implemented at
- * the BLAST protocol level for the two control exchanges and by selective
- * record repair in Phase 2. A pthread producer reads file records ahead into
- * a bounded queue while the main sender thread constructs and sends datagrams.
  */
 #include "blast_protocol.h"
 #include <fcntl.h>

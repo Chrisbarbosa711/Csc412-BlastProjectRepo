@@ -116,7 +116,7 @@ after transfer we can check that the file was actually sent with the following c
 cmp ./input.bin ./received/received_document.pdf && echo "Files match!"
 ```
 ---
-## 4. Run between two separate Linux machines
+## 4. Run between two separate Linux machines (TO BE TESTED)
 
 The recommended arrangement is:
 
@@ -134,7 +134,7 @@ On the receiver machine (for example, the Raspberry Pi):
 hostname -I
 ```
 
-Use the IPv4 address assigned to the LAN/Wi-Fi interface, for example `192.168.1.42`. Do not use `127.0.0.1` when communicating between machines: loopback refers only to the current machine.
+Use the IPv4 address assigned to the LAN/Wi-Fi interface, for example `192.168.1.42`.
 
 ### 4.2 Start the receiver on Machine A
 
@@ -145,7 +145,7 @@ mkdir -p received
 ./receiver 0.0.0.0 9002 received
 ```
 
-`0.0.0.0` means the receiver accepts UDP datagrams addressed to any local IPv4 interface. It does not mean that the sender should use `0.0.0.0` as the destination.
+`0.0.0.0` means the receiver accepts UDP datagrams addressed to any local IPv4 interface. 
 
 If the receiver machine uses UFW, allow the receiver's UDP port:
 
@@ -154,7 +154,7 @@ sudo ufw allow 9002/udp
 sudo ufw status
 ```
 
-If another firewall is active, create the equivalent inbound UDP rule there. Only open this port on a trusted network for the duration of the experiment.
+If another firewall is active, create the equivalent inbound UDP rule there (this won't be an issue for our purposes but good practice in general).
 
 ### 4.3 Start the garbler on Machine B
 
@@ -164,7 +164,7 @@ Replace `RECEIVER_IP` with Machine A's LAN/VPN IPv4 address:
 ./garbler 9001 RECEIVER_IP 9002 5.0 12345
 ```
 
-This binds UDP port 9001 locally and forwards to `RECEIVER_IP:9002`. The 5.0 argument means a configured 5% independent packet-drop probability in each direction.
+This binds UDP port 9001 locally and forwards to `RECEIVER_IP:9002`. The 5.0 is the induced packet loss percentage.
 
 ### 4.4 Run the sender on Machine B
 
@@ -176,7 +176,7 @@ In another terminal on Machine B:
 
 The sender points to the local garbler (`127.0.0.1:9001`). The garbler sends the datagrams to Machine A. The receiver's responses return to the garbler, which forwards them to the sender's remembered UDP endpoint.
 
-### 4.5 Verify the received file
+### 4.5 Verify the received file after transmission has ended
 
 On Machine A:
 
@@ -185,7 +185,7 @@ cmp ./input.bin ./received/received_from_machine_A.bin
 sha256sum ./input.bin ./received/received_from_machine_A.bin
 ```
 
-The input file must also be available on Machine A for those exact commands; otherwise copy the sender's original file there or compare the two SHA-256 values obtained separately. `cmp` prints nothing and returns status 0 when the files are identical.
+The input file must also be available on Machine A for those exact commands; otherwise copy the sender's original file there or compare the two SHA-256 values obtained separately. `cmp` prints nothing and returns status 0 when the files are identical so good practice to use an echo message for verification as done prior.
 
 ### 4.6 No-garbler network baseline
 
@@ -196,7 +196,6 @@ To test plain sender-to-receiver UDP without the loss proxy, skip the garbler an
 ```
 
 This is useful to use as a baseline before we measure the effect of controlled packet loss with the garbler. 
-**TO BE ADDED IS THE RUNNING DETAILS BETWEEN TWO DEVICES**
 
 ---
 

@@ -90,6 +90,15 @@ States:
 - `R2_ACTIVE`
 - `R2_SEND_MISS`
 
+Receiver Internal State Variables (Phase 2):
+
+While the receiver does not have multiple protocol states during Phase 2 (it remains in `ACTIVE`), it relies on internal state variables to track data:
+
+- `writer_queue`: A bounded queue holding records waiting to be written to disk.
+- `bitmap`: An array where each bit represents a record; `0` means missing/not written, `1` means successfully written.
+- `peer_endpoint`: The IP address and port of the active sender.
+- `xid`: The unique Transfer ID for the current session.
+
 | Current state | Event | Action | Next state |
 |---|---|---|---|
 | `R2_ACTIVE` | Valid `DATA` datagram | Validate blast range, segment list, record count, and payload length; enqueue each record | `R2_ACTIVE` |
@@ -116,15 +125,6 @@ States:
 | `LINGER` | Linger TIMEOUT | close receiver output file | `CONN_CLOSED` |
 
 `DISCONNECT_ACK` is a small implementation addition that makes the final exchange observable and retryable, we thought this would allow for more consistent communication sessions.
-
-## 6. Receiver Internal State Variables (Phase 2)
-
-While the receiver does not have multiple protocol states during Phase 2 (it remains in `ACTIVE`), it relies on internal state variables to track data:
-
-- `writer_queue`: A bounded queue holding records waiting to be written to disk.
-- `bitmap`: An array where each bit represents a record; `0` means missing/not written, `1` means successfully written.
-- `peer_endpoint`: The IP address and port of the active sender.
-- `xid`: The unique Transfer ID for the current session.
 
 ## 7. Core Happens-Before relation
 

@@ -35,17 +35,16 @@ States:
 ## 2. Receiver Phase 1 — setup and header acknowledgement
 
 States:
-
 - `LISTEN`
 - `ACTIVE`
 - `REJECT`
 
 | Current state | Event | Action | Next state |
 |---|---|---|---|
-| `R1_LISTEN` | valid `FILE_HDR` | Validate filename, size, record size, and `M`; create output file; allocate zeroed bitmap; remember transfer ID and peer endpoint; send `FILE_HDR_ACK` | `R2_ACTIVE` |
-| `R1_LISTEN` | invalid `FILE_HDR` | Send `ERROR`; leave receiver idle | `R1_LISTEN` |
-| `R2_ACTIVE` | exact duplicate `FILE_HDR` from same peer and transfer ID | Resend `FILE_HDR_ACK`; do not reset file/bitmap | `R2_ACTIVE` |
-| `R2_ACTIVE` | different transfer or conflicting header | Send `ERROR`; preserve active transfer | `R2_ACTIVE` |
+| `LISTEN` | Valid `FILE_HDR` | Validate parameters (size, record size, M); create output file; allocate zeroed bitmap; remember transfer ID and peer endpoint; send `FILE_HDR_ACK` | `ACTIVE` |
+| `LISTEN` | Invalid `FILE_HDR` | Send `ERROR`; leave receiver idle | `LISTEN` |
+| `ACTIVE` | Exact duplicate `FILE_HDR` from same peer and transfer ID | Resend `FILE_HDR_ACK`; do not reset file/bitmap | `ACTIVE` |
+| `ACTIVE` | Conflicting header or new transfer | Send `ERROR`; preserve active transfer | `ACTIVE` |
 
 The implementation supports one active transfer per receiver process. Restart the receiver for another transfer.
 
@@ -87,16 +86,18 @@ The sender never advances to a new blast merely because it finished sending the 
 
 ## 4. Receiver Phase 2 — receiving records and reporting gaps
 
-State: `R2_ACTIVE`.
+States:
+- `R2_ACTIVE`
+- `R2_SEND_MISS`
 
 | Current state | Event | Action | Next state |
 |---|---|---|---|
-| `R2_ACTIVE` | valid DATA datagram | Validate blast range, segment list, record count, and payload length; enqueue each record | `R2_ACTIVE` |
-| `R2_ACTIVE` | writer thread completes `pwrite()` | Set that record's bitmap bit; update counters | `R2_ACTIVE` |
-| `R2_ACTIVE` | writer thread's `pwrite()` fails | Leave the bit clear; record the write error | `R2_ACTIVE` |
-| `R2_ACTIVE` | invalid DATA datagram | Discard and log it | `R2_ACTIVE` |
-| `R2_ACTIVE` | valid `IS_BLAST_OVER(a,b)` | Wait for queued writes to drain; scan bitmap `[a,b]`; send `REC_MISS` | `R2_ACTIVE` |
-
+| `R2_ACTIVE` | Valid `DATA` datagram | Validate blast range, segment list, record count, and payload length; enqueue each record | `R2_ACTIVE` |
+| `R2_ACTIVE` | Writer thread completes `pwrite()` | Set that record's bitmap bit; update counters | `R2_ACTIVE` |
+| `R2_ACTIVE` | Invalid `DATA` datagram | Discard and log it | `R2_ACTIVE` |
+| `R2_ACTIVE` | Valid `IS_BLAST_OVER(a,b)` | Drain writer queue; scan bitmap `[a,b]` | `R2_SEND_MISS` |
+| `R2_SEND_MISS` | Missing records found | Send `REC_MISS` | `R2_ACTIVE` |
+| `R2_SEND_MISS` | No missing records | Send Empty `REC_MISS` | `R2_ACTIVE` |
 The writer thread may still be processing records when the UDP thread receives `IS_BLAST_OVER`. The receiver therefore drains the queue before it scans the bitmap. This ensures that the response reflects completed disk writes, not merely datagrams copied into memory.
 
 ## 5. Phase 3 — disconnect (for sender and receiver)
@@ -115,6 +116,15 @@ States:
 | `LINGER` | Linger TIMEOUT | close receiver output file | `CONN_CLOSED` |
 
 `DISCONNECT_ACK` is a small implementation addition that makes the final exchange observable and retryable, we thought this would allow for more consistent communication sessions.
+
+## 6. Receiver Internal State Variables (Phase 2)
+
+While the receiver does not have multiple protocol states during Phase 2 (it remains in `ACTIVE`), it relies on internal state variables to track data:
+
+- `writer_queue`: A bounded queue holding records waiting to be written to disk.
+- `bitmap`: An array where each bit represents a record; `0` means missing/not written, `1` means successfully written.
+- `peer_endpoint`: The IP address and port of the active sender.
+- `xid`: The unique Transfer ID for the current session.
 
 ## 7. Core Happens-Before relation
 

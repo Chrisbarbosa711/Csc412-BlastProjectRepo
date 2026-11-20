@@ -4,14 +4,12 @@
 /*
  * BLAST protocol definitions and small, shared POSIX/Linux helpers.
  *
- * IMPORTANT DESIGN RULE:
+ * IMPLEMENTATION DESIGN PHILOSOPHY:
  *   We never send a C structure directly over UDP. C compilers may insert
  *   padding, and machines may use different byte orders. Instead, every
  *   integer field is encoded/decoded at a fixed byte offset in network byte
  *   order (big-endian). The offsets below are therefore the wire protocol.
  *
- * The course handout describes records using 1-based inclusive record
- * numbers. This implementation preserves that convention on the wire.
  * File offsets are computed separately as (record_number - 1) * record_size.
  */
 
@@ -37,7 +35,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* ---------- Protocol-wide limits ---------- */
+/* Protocol-wide limits */
 
 #define BLAST_MAGIC             0x424c5354u /* ASCII "BLST" */
 #define BLAST_VERSION           1u
@@ -67,7 +65,7 @@
 #define REC_MISS_FIXED_LEN      28u
 #define DISCONNECT_LEN          COMMON_LEN
 
-/* ---------- Packet type values on the wire ---------- */
+/* Packet type values on the wire */
 
 enum packet_type {
     PKT_FILE_HDR       = 1,
@@ -81,7 +79,7 @@ enum packet_type {
 };
 
 /*
- * Common 16-byte header:
+ * Common 16-byte header for every UDP payload sent over socket:
  *   bytes  0..3 : magic       (u32)
  *   byte      4 : version     (u8)
  *   byte      5 : packet type (u8)
@@ -89,7 +87,7 @@ enum packet_type {
  *   bytes 8..15 : transfer ID (u64)
  */
 
-/* ---------- Network-byte-order serialization ---------- */
+/* Network-byte-order serialization */
 
 static inline void put_u16(uint8_t *p, uint16_t v) {
     v = htons(v);
@@ -159,10 +157,10 @@ static inline int parse_common(const uint8_t *p, size_t n,
     return 0;
 }
 
-/* ---------- Record/file arithmetic ---------- */
+/* Record/file arithmetic */
 
 /*
- * Return the number of 1-based records needed to represent file_size bytes.
+ * Return the number of records needed to represent file_size bytes.
  * UINT32_MAX is reserved as an invalid/sentinel value so that advancing a
  * 32-bit record cursor by one cannot wrap around.
  */
@@ -208,7 +206,7 @@ static inline int pwrite_full(int fd, const void *buf, size_t len, off_t off) {
     return 0;
 }
 
-/* ---------- Timing, endpoint, socket and address helpers ---------- */
+/* Timing, endpoint, socket and address helpers */
 
 static inline double elapsed_seconds(struct timespec a, struct timespec b) {
     return (double)(b.tv_sec - a.tv_sec) +

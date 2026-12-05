@@ -1,5 +1,4 @@
 # BLAST: reliable file transfer over UDP (Linux C)
-`THIS IS TO BE DELETED LATER: the readme is still under development, we plan to add more stuff to it for detail, additionally I plan to change the FSM_DESIGN file significantly and write down things that are important for the report`
 
 This project develops and outlines the implementation of the three-phase BLAST protocol. It is intended to run between **two separate Linux machines** and to support controlled packet-loss experiments through a separate UDP garbler.
 
@@ -116,7 +115,7 @@ after transfer we can check that the file was actually sent with the following c
 cmp ./input.bin ./received/received_document.pdf && echo "Files match!"
 ```
 ---
-## 4. Run between two separate Linux machines (TO BE TESTED)
+## 4. Run between two separate Linux machines
 
 The recommended arrangement is:
 
